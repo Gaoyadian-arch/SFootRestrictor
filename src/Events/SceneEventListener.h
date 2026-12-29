@@ -1,10 +1,11 @@
 #pragma once
 
+#include <cstdint>
+#include <optional>
 #include <shared_mutex>
-#include <string>
-#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
 #include "RE/Skyrim.h"
 #include "SKSE/SKSE.h"
@@ -24,11 +25,15 @@ namespace Events {
     private:
         SceneEventListener() = default;
 
-        void HandleSceneStart(int threadID, std::string_view actors);
+        void QueryThreadActorsPPlus(int threadID, RE::BSTSmartPointer<RE::BSScript::Object> thread);
+        void HandleSceneStart(int threadID, const std::vector<RE::FormID>& formIDs,
+                              std::optional<std::uint64_t> expectedSeq = std::nullopt);
         void HandleSceneEnd(int threadID);
         void ReleaseActors(const std::unordered_set<RE::FormID>& actors);
 
         std::unordered_map<int, std::unordered_set<RE::FormID>> _threadActors;
+        std::unordered_map<int, std::uint64_t> _threadSeq;
+        std::uint64_t _nextSeq{0};
         mutable std::shared_mutex _sceneMutex;
     };
 }  // namespace Events

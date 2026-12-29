@@ -6,83 +6,122 @@
 
 #include <charconv>
 #include <cstdint>
+#include <cstring>
+#include <functional>
 #include <numbers>
 #include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#undef GetObject
+
 namespace {
-    std::optional<std::string_view> FindField(std::string_view payload, std::string_view key) {
-        size_t pos = 0;
-        while (pos <= payload.size()) {
-            const size_t end = payload.find('|', pos);
-            const std::string_view field =
-                payload.substr(pos, end == std::string_view::npos ? std::string_view::npos : end - pos);
-            if (field.starts_with(key)) {
-                return field.substr(key.size());
+    using ScriptObject = RE::BSScript::Object;
+    using ScriptObjectPtr = RE::BSTSmartPointer<ScriptObject>;
+    using ScriptVariable = RE::BSScript::Variable;
+
+    class StackCallback final : public RE::BSScript::IStackCallbackFunctor {
+    public:
+        using Fn = std::function<void(const ScriptVariable&)>;
+
+        explicit StackCallback(Fn a_fn) : _fn(std::move(a_fn)) {}
+
+        void operator()(ScriptVariable a_result) override {
+            if (_fn) {
+                _fn(a_result);
             }
-            if (end == std::string_view::npos) {
-                break;
+        }
+
+        void SetObject(const ScriptObjectPtr&) override {}
+
+    private:
+        Fn _fn;
+    };
+
+    ScriptObjectPtr FindThreadObject(RE::TESForm* a_sender) {
+        auto* quest = a_sender ? a_sender->As<RE::TESQuest>() : nullptr;
+        if (!quest) {
+            return {};
+        }
+
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        auto* policy = vm ? vm->GetObjectHandlePolicy() : nullptr;
+        if (!policy) {
+            return {};
+        }
+
+        const auto handle = policy->GetHandleForObject(static_cast<RE::VMTypeID>(RE::TESQuest::FORMTYPE), quest);
+        if (handle == policy->EmptyHandle()) {
+            return {};
+        }
+
+        for (const char* cls : {"sslThreadController", "sslThreadModel"}) {
+            ScriptObjectPtr obj;
+            if (vm->FindBoundObject(handle, cls, obj) && obj) {
+                return obj;
             }
-            pos = end + 1;
         }
-        return std::nullopt;
+        return {};
     }
 
-    bool ParseThreadID(std::string_view text, int& out) {
-        if (text.empty()) {
-            return false;
-        }
-        const auto result = std::from_chars(text.data(), text.data() + text.size(), out);
-        return result.ec == std::errc() && result.ptr == text.data() + text.size() && out >= 0;
+    const ScriptVariable* GetScriptVar(const ScriptObject* a_obj, const char* a_name) {
+        return a_obj ? a_obj->GetVariable(a_name) : nullptr;
     }
 
-    bool ParseFormID(std::string_view token, RE::FormID& out) {
-        if (token.size() > 2 && token[1] == ':') {
-            token.remove_prefix(2);
-        }
-        if (token.empty()) {
-            return false;
+    bool ParseThreadID(const RE::BSFixedString& a_strArg, const ScriptObjectPtr& a_thread, RE::TESForm* a_sender,
+                       int& out) {
+        if (const char* s = a_strArg.c_str(); s && *s) {
+            const auto len = std::strlen(s);
+            const auto result = std::from_chars(s, s + len, out);
+            if (result.ec == std::errc() && result.ptr == s + len && out >= 0) {
+                return true;
+            }
         }
 
-        // Papyrus GetFormID() returns a signed int, so FormIDs >= 0x80000000 arrive negative.
-        std::int64_t value = 0;
-        const auto parseResult = std::from_chars(token.data(), token.data() + token.size(), value, 10);
-        if (parseResult.ec != std::errc() || parseResult.ptr != token.data() + token.size() || value < INT32_MIN ||
-            value > static_cast<std::int64_t>(UINT32_MAX)) {
-            return false;
+        for (const char* varName : {"thread_id", "::tid_var"}) {
+            if (const auto* var = GetScriptVar(a_thread.get(), varName); var && var->IsInt() && var->GetSInt() >= 0) {
+                out = var->GetSInt();
+                return true;
+            }
         }
-        out = static_cast<RE::FormID>(value);
-        return true;
+
+        if (a_sender) {
+            out = static_cast<int>(a_sender->GetFormID());
+            return true;
+        }
+        return false;
     }
 
-    std::vector<RE::FormID> ParseActorIDs(std::string_view actorsView) {
+    std::vector<RE::FormID> ExtractActorFormIDs(const ScriptVariable& a_arrayVar,
+                                                std::optional<std::uint32_t> a_maxCount = std::nullopt) {
         std::vector<RE::FormID> result;
-        size_t start = 0;
-
-        while (start < actorsView.size()) {
-            const size_t comma = actorsView.find(',', start);
-            const std::string_view token =
-                actorsView.substr(start, comma == std::string_view::npos ? std::string_view::npos : comma - start);
-
-            RE::FormID formID = 0;
-            if (!token.empty()) {
-                if (ParseFormID(token, formID)) {
-                    result.push_back(formID);
-                } else {
-                    logger::error("[SFootRestrictor] Failed to parse actor id: {}", token);
-                }
-            }
-
-            if (comma == std::string_view::npos) {
-                break;
-            }
-            start = comma + 1;
+        if (!a_arrayVar.IsArray()) {
+            return result;
         }
 
+        const auto arr = a_arrayVar.GetArray();
+        if (!arr) {
+            return result;
+        }
+
+        std::uint32_t count = arr->size();
+        if (a_maxCount && *a_maxCount < count) {
+            count = *a_maxCount;
+        }
+
+        result.reserve(count);
+        for (std::uint32_t i = 0; i < count; ++i) {
+            const auto& elem = (*arr)[i];
+            if (!elem.IsObject()) {
+                continue;
+            }
+            if (auto* actor = elem.Unpack<RE::Actor*>()) {
+                result.push_back(actor->GetFormID());
+            }
+        }
         return result;
     }
-
 }  // namespace
 
 namespace Events {
@@ -95,7 +134,7 @@ namespace Events {
         auto* modEventSource = SKSE::GetModCallbackEventSource();
         if (modEventSource) {
             modEventSource->AddEventSink(this);
-            logger::info("SFootRestrictor ModEvent listener registered");
+            logger::info("SFootRestrictor SexLab ModEvent listener registered");
         }
     }
 
@@ -103,7 +142,7 @@ namespace Events {
         auto* modEventSource = SKSE::GetModCallbackEventSource();
         if (modEventSource) {
             modEventSource->RemoveEventSink(this);
-            logger::info("SFootRestrictor ModEvent listener unregistered");
+            logger::info("SFootRestrictor SexLab ModEvent listener unregistered");
         }
     }
 
@@ -114,43 +153,101 @@ namespace Events {
         }
 
         const std::string_view eventName{a_event->eventName};
-        const std::string payload{a_event->strArg.c_str()};
-
-        if (eventName == "sfr_scene_start") {
-            logger::info("[SFootRestrictor] SFR_SceneStart Event received: {}", payload);
-
-            const auto threadView = FindField(payload, "Thread=");
-            int threadID = 0;
-            if (!threadView || !ParseThreadID(*threadView, threadID)) {
-                logger::warn("[SFootRestrictor] Invalid or missing Thread field");
-                return RE::BSEventNotifyControl::kContinue;
-            }
-
-            const auto actorsView = FindField(payload, "Actors=");
-            if (!actorsView || actorsView->empty()) {
-                logger::warn("[SFootRestrictor] Actors field not found or empty");
-                return RE::BSEventNotifyControl::kContinue;
-            }
-
-            HandleSceneStart(threadID, *actorsView);
-        } else if (eventName == "sfr_scene_end") {
-            logger::info("[SFootRestrictor] SFR_SceneEnd Event received: {}", payload);
-
-            const auto threadView = FindField(payload, "Thread=");
-            int threadID = 0;
-            if (!threadView || !ParseThreadID(*threadView, threadID)) {
-                logger::warn("[SFootRestrictor] Invalid or missing Thread field");
-                return RE::BSEventNotifyControl::kContinue;
-            }
-
-            HandleSceneEnd(threadID);
+        const bool isStart = (eventName == "AnimationStart");
+        const bool isEnd = (eventName == "AnimationEnd");
+        if (!isStart && !isEnd) {
+            return RE::BSEventNotifyControl::kContinue;
         }
 
+        // Only handle events originating from a SexLab thread quest.
+        auto thread = FindThreadObject(a_event->sender);
+        if (!thread) {
+            return RE::BSEventNotifyControl::kContinue;
+        }
+
+        int threadID = 0;
+        if (!ParseThreadID(a_event->strArg, thread, a_event->sender, threadID)) {
+            logger::warn("[SFootRestrictor] Failed to resolve thread ID for {}", eventName);
+            return RE::BSEventNotifyControl::kContinue;
+        }
+
+        if (isEnd) {
+            logger::info("[SFootRestrictor] SexLab AnimationEnd received (thread {})", threadID);
+            HandleSceneEnd(threadID);
+            return RE::BSEventNotifyControl::kContinue;
+        }
+
+        logger::info("[SFootRestrictor] SexLab AnimationStart received (thread {})", threadID);
+
+        // SexLab 1.6x stores positions directly in the auto property backing variable "::Positions_var".
+        if (const auto* positionsVar = GetScriptVar(thread.get(), "::Positions_var")) {
+            std::optional<std::uint32_t> maxCount;
+            if (const auto* countVar = GetScriptVar(thread.get(), "::ActorCount_var");
+                countVar && countVar->IsInt() && countVar->GetSInt() > 0) {
+                maxCount = static_cast<std::uint32_t>(countVar->GetSInt());
+            }
+
+            const auto formIDs = ExtractActorFormIDs(*positionsVar, maxCount);
+            if (formIDs.empty()) {
+                logger::warn("[SFootRestrictor] SexLab 1.6x thread {} has no actors in ::Positions_var", threadID);
+                return RE::BSEventNotifyControl::kContinue;
+            }
+
+            HandleSceneStart(threadID, formIDs);
+            return RE::BSEventNotifyControl::kContinue;
+        }
+
+        // SexLab P+ stores positions natively behind sslThreadModel::GetPositions().
+        QueryThreadActorsPPlus(threadID, std::move(thread));
         return RE::BSEventNotifyControl::kContinue;
     }
 
-    void SceneEventListener::HandleSceneStart(int threadID, std::string_view actorsView) {
-        const auto formIDs = ParseActorIDs(actorsView);
+    void SceneEventListener::QueryThreadActorsPPlus(int threadID, ScriptObjectPtr thread) {
+        auto* vm = RE::BSScript::Internal::VirtualMachine::GetSingleton();
+        if (!vm || !thread) {
+            logger::warn("[SFootRestrictor] Papyrus VM unavailable for thread {} GetPositions()", threadID);
+            return;
+        }
+
+        std::uint64_t seq = 0;
+        {
+            std::unique_lock lock(_sceneMutex);
+            seq = ++_nextSeq;
+            _threadSeq[threadID] = seq;
+        }
+
+        RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor> callback{
+            new StackCallback([this, threadID, seq](const ScriptVariable& a_result) {
+                auto formIDs = ExtractActorFormIDs(a_result);
+                if (formIDs.empty()) {
+                    logger::warn("[SFootRestrictor] SexLab P+ GetPositions() returned empty actor list (thread {})",
+                                 threadID);
+                    return;
+                }
+
+                if (auto* tasks = SKSE::GetTaskInterface()) {
+                    tasks->AddTask([this, threadID, seq, formIDs = std::move(formIDs)]() {
+                        HandleSceneStart(threadID, formIDs, seq);
+                    });
+                } else {
+                    HandleSceneStart(threadID, formIDs, seq);
+                }
+            })};
+
+        if (!vm->DispatchMethodCall(thread, "GetPositions", RE::MakeFunctionArguments(), callback)) {
+            logger::warn("[SFootRestrictor] Failed to dispatch GetPositions() for thread {}; trying _Positions",
+                         threadID);
+            if (const auto* positionsVar = GetScriptVar(thread.get(), "_Positions")) {
+                const auto formIDs = ExtractActorFormIDs(*positionsVar);
+                if (!formIDs.empty()) {
+                    HandleSceneStart(threadID, formIDs, seq);
+                }
+            }
+        }
+    }
+
+    void SceneEventListener::HandleSceneStart(int threadID, const std::vector<RE::FormID>& formIDs,
+                                              std::optional<std::uint64_t> expectedSeq) {
         if (formIDs.empty()) {
             logger::warn("[SFootRestrictor] Actor list is empty (thread {})", threadID);
             return;
@@ -160,6 +257,16 @@ namespace Events {
         auto* boneManager = Utils::BoneUtils::BoneTransformManager::GetSingleton();
 
         std::unique_lock lock(_sceneMutex);
+        if (expectedSeq) {
+            auto seqIt = _threadSeq.find(threadID);
+            if (seqIt == _threadSeq.end() || seqIt->second != *expectedSeq) {
+                logger::info("[SFootRestrictor] Ignoring stale GetPositions() result for thread {}", threadID);
+                return;
+            }
+        } else {
+            _threadSeq[threadID] = ++_nextSeq;
+        }
+
         if (auto it = _threadActors.find(threadID); it != _threadActors.end()) {
             logger::warn("[SFootRestrictor] Scene thread {} already active; replacing its actors", threadID);
             ReleaseActors(it->second);
@@ -211,6 +318,8 @@ namespace Events {
 
     void SceneEventListener::HandleSceneEnd(int threadID) {
         std::unique_lock lock(_sceneMutex);
+        _threadSeq.erase(threadID);
+
         auto it = _threadActors.find(threadID);
         if (it == _threadActors.end()) {
             logger::warn("[SFootRestrictor] Scene thread {} is not active", threadID);
@@ -248,6 +357,7 @@ namespace Events {
 
     void SceneEventListener::ClearAll() {
         std::unique_lock lock(_sceneMutex);
+        _threadSeq.clear();
         _threadActors.clear();
         Hook::CharacterHook::SetActiveThreads(0);
         Utils::ActorUtils::ActorCheckUtils::GetSingleton()->Clear();

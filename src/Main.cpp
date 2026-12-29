@@ -110,6 +110,16 @@ namespace {
                     // All ESM/ESL/ESP plugins have loaded, main menu is now active.
                     // It is now safe to access form data.
                     case MessagingInterface::kDataLoaded: {
+                        auto* dataHandler = RE::TESDataHandler::GetSingleton();
+                        if (!dataHandler || !dataHandler->LookupModByName("SexLab.esm")) {
+                            log::warn("[SFootRestrictor] SexLab.esm is not active; hooks and listeners not installed.");
+                            break;
+                        }
+
+                        const bool hasSexLabUtil = GetModuleHandleA("SexLabUtil.dll") != nullptr;
+                        log::info("[SFootRestrictor] SexLab.esm active (SexLabUtil.dll {})",
+                                  hasSexLabUtil ? "loaded" : "not loaded");
+
                         Utils::SkeeUtils::Initialize();
 
                         Hook::CharacterHook::Install();
