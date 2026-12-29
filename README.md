@@ -14,16 +14,15 @@ This mod does NOT freeze the foot bones; it only restricts their pitch and can d
 
 ## Requirements
 
-- Skyrim Special Edition **1.5.97** (the version used for development and testing). The DLL is built with CommonLibSSE-NG using the Address Library and no engine struct layouts, and the ESP only depends on `Skyrim.esm`, so other Skyrim SE/AE versions supported by the installed CommonLibSSE-NG build, Address Library, and SexLab may also work; other versions have not been tested.
+- Skyrim Special Edition **1.5.97** (the version used for development and testing). The DLL is built with CommonLibSSE-NG using the Address Library and no engine struct layouts, and ships as a DLL-only SKSE plugin with no ESP or Papyrus scripts, so other Skyrim SE/AE versions supported by the installed CommonLibSSE-NG build, Address Library, and SexLab may also work; other versions have not been tested.
 - SKSE64.
 - Address Library for SKSE Plugins.
-- SexLab Framework / SexLab P+ (developed and tested with SexLab P+ V2.17.1 NG; relies on `SexLabUtil` and the `HookAnimationStart` / `HookAnimationEnd` events).
-- ConsoleUtilSSE NG (the Papyrus script uses `ConsoleUtil.PrintMessage` for the initialization message).
+- SexLab Framework / SexLab P+ (developed and tested with SexLab P+ V2.17.1 NG; listens directly in C++ to SexLab's `AnimationStart` / `AnimationEnd` ModEvents from `sslThreadController` / `sslThreadModel`).
 - RaceMenu / SKEE and a heel-height provider such as Heels Fix (optional; supplies the `"NPC"`/`"internal"` height offset. Without them the height is treated as 0).
 
 ## Compatibility
 
-The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist. They use different ESP, script, and DLL names, keep independent scene state, and an actor cannot be in an OStim and a SexLab scene at the same time, so each plugin only affects actors from its own framework's scenes. Both install their hooks on the same three vtable slots through the normal `write_vfunc` chain. Since both use the default Left Shift + F6 chord, pressing it toggles both plugins together, which is expected.
+The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist. `SFootRestrictor` is a DLL-only SKSE plugin with no ESP or Papyrus scripts, keeps independent scene state, and an actor cannot be in an OStim and a SexLab scene at the same time, so each plugin only affects actors from its own framework's scenes. Both install their hooks on the same three vtable slots through the normal `write_vfunc` chain. Since both use the default Left Shift + F6 chord, pressing it toggles both plugins together, which is expected.
 
 ## Installation
 
@@ -31,33 +30,21 @@ The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist.
 2. The mod layout inside the game's `Data` directory should be:
 
    ```text
-   SFootRestrictor.esp
-   Scripts/
-     SFootRestrictorQuest.pex
    SKSE/
      Plugins/
        SFootRestrictor.dll
    ```
 
-3. Enable `SFootRestrictor.esp` (ESL-flagged, masters only `Skyrim.esm`) and the required dependencies in your mod manager.
+3. Enable the mod and its required dependencies in your mod manager (no ESP plugin needs to be activated). If upgrading from an older version, remove the obsolete `SFootRestrictor.esp` and `Scripts/SFootRestrictorQuest.pex`.
 
 ## Usage and Behavior
 
 - Foot correction is enabled by default. Press **Left Shift + F6** together (hold one key, then press the other; either order works) to toggle the global switch. The current key codes are `42` (Left Shift) and `64` (F6) in `input.SetToggleKeys(42, 64)` in `src/Main.cpp` (Skyrim input event IDs / DIK scan codes; rebuild after changing them).
 - Only female actors are handled by design; `ActorCheckUtils::RegisterSceneActor` ignores non-female actors.
-- When a scene starts, the Papyrus script sends the `sfr_scene_start` ModEvent to C++ with this payload:
-
-  ```text
-  Thread=<threadID>|Count=<n>|Actors=P:<playerFormID>,N:<npcFormID>,...
-  ```
-
-- When a scene ends, it sends the `sfr_scene_end` ModEvent with this payload:
-
-  ```text
-  Thread=<threadID>
-  ```
-
-- Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `asin(heelHeight / 20.0) + 10°` (foot length is fixed at `20.0`). Foot correction is released when the last associated thread ends.
+- SexLab scenes are tracked purely in C++ by listening to `SKSE::ModCallbackEvent` for SexLab's `"AnimationStart"` and `"AnimationEnd"` events and validating that `sender` is a SexLab thread quest (`sslThreadController` / `sslThreadModel`).
+- On `"AnimationStart"`, scene actors are read synchronously from `::Positions_var` on SexLab 1.6x, or queried via `GetPositions()` through the Papyrus VM on SexLab P+ (marshaled back to the main thread with a per-thread sequence guard against stale callbacks).
+- On `"AnimationEnd"`, the thread's actors are unregistered and foot bones are released when the last associated thread ends.
+- Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `asin(heelHeight / 20.0) + 10°` (foot length is fixed at `20.0`).
 - If an actor equips or unequips foot-slot gear during a scene, the `TESEquipEvent` listener updates its state.
 - The toggle is a global runtime switch, not an MCM setting.
 
@@ -93,19 +80,17 @@ cmake --build --preset release-msvc
 
 - The first configure installs the dependencies declared in `vcpkg.json` through vcpkg; it needs network access and may take several minutes.
 - Build outputs go to `build/release-msvc/`; the post-build step copies the DLL and PDB to `data/SKSE/Plugins/`.
-- If you change the Papyrus script, compile `data/Scripts/Source/SFootRestrictorQuest.psc` with the game's `PapyrusCompiler.exe`. The import paths must include `data/Scripts/Source` and the game's `Data/Scripts/Source` (including the SexLab script sources), using `Data/Scripts/Source/TESV_Papyrus_Flags.flg` as the flag file, and write the output to `data/Scripts/SFootRestrictorQuest.pex`. The compiler used in this environment does not support `-final`.
 - `build/`, build logs, PDBs, and similar artifacts are ignored by `.gitignore`.
 
 ## Architecture and Event Flow
 
 ```text
-SexLab HookAnimationStart / HookAnimationEnd
+SexLab AnimationStart / AnimationEnd (Form.SendModEvent on thread quest)
         |
-        v
-SFootRestrictorQuest.psc (Papyrus)
-        |
-        v  SKSE ModEvent: sfr_scene_start / sfr_scene_end
+        v  SKSE::ModCallbackEvent
 SceneEventListener (C++)
+  - validates sender (sslThreadController / sslThreadModel)
+  - reads actors via GetPositions() (P+) or ::Positions_var (1.6x)
         |
         v
 ActorCheckUtils + BoneTransformManager / BoneCache
@@ -114,7 +99,7 @@ ActorCheckUtils + BoneTransformManager / BoneCache
 Hook: clamp foot-bone local pitch to a height-derived minimum (toe rotations restored in full)
 ```
 
-The plugin installs its vtable hooks and registers the scene event, equipment event, input event, and cell/menu listeners when `kDataLoaded` is received. Captured foot-bone transforms are stored per actor FormID; the corresponding data is removed when a scene ends or the cache is cleared.
+When `kDataLoaded` is received and `SexLab.esm` is active, the plugin initializes SKEE, installs its vtable hooks, and registers the scene event, equipment event, input event, and cell/menu listeners. Captured foot-bone transforms are stored per actor FormID; the corresponding data is removed when a scene ends or the cache is cleared.
 
 ## Known Limitations
 
@@ -125,8 +110,6 @@ The plugin installs its vtable hooks and registers the scene event, equipment ev
 ## License and Credits
 
 - Original **OFootBlock** author: Shyuecc.
-- SexLab Framework / SexLab P+ and its script API.
+- SexLab Framework / SexLab P+ and its thread event/API interface.
 - CommonLibSSE-NG (`extern/CommonLibVR`).
-- ConsoleUtilSSE NG.
 - The SKSE plugin source code and compiled DLL (SFootRestrictor) are licensed under GPL-3.0-or-later. See LICENSE.
-- Creation Kit-created content in this mod — including the ESP, Papyrus scripts, and any CK/game assets — is not covered by the GPL. Those files remain subject to Bethesda's Creation Kit EULA and are distributed for use with Skyrim under those terms.

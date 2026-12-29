@@ -18,5 +18,3 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 The full license text is available at:
 https://www.gnu.org/licenses/gpl-3.0.html
-
-Creation Kit-created content in this mod — including the ESP, Papyrus scripts, and any CK/game assets — is not covered by the GPL. Those files remain subject to Bethesda's Creation Kit EULA and are distributed for use with Skyrim under those terms.

@@ -60,7 +60,6 @@ set(sources
     src/Events/InputChordDetector.cpp
     src/Events/CellWatcher.cpp
 
-    src/Papyrus.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/version.rc)
 
 source_group(
