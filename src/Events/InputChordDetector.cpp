@@ -37,6 +37,11 @@ namespace Events {
         if (id == key2) state2 = {};
     }
 
+    void InputChordDetector::Reset() {
+        state1 = {};
+        state2 = {};
+    }
+
     void InputChordDetector::UpdateKeyState(std::uint32_t id, RE::ButtonEvent* btn,
                                             std::chrono::steady_clock::time_point now) {
         InputKeyState* s = nullptr;
@@ -48,7 +53,7 @@ namespace Events {
         else
             return;
 
-        if (btn->IsDown()) {
+        if (btn->IsPressed()) {
             if (!s->isDown) {
                 s->isDown = true;
                 s->downTime = now;

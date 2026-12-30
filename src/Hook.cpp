@@ -32,7 +32,9 @@ namespace Hook {
     static std::atomic<std::uint32_t> g_ActiveThreads{0};
 
     void CharacterHook::EnableHook() {
-        g_Enable.store(!g_Enable.load(std::memory_order_acquire), std::memory_order_release);
+        const bool nextState = !g_Enable.load(std::memory_order_acquire);
+        g_Enable.store(nextState, std::memory_order_release);
+        logger::info("[SFootRestrictor] Foot restriction toggled {} by hotkey", nextState ? "ON" : "OFF");
     }
 
     void CharacterHook::SetActiveThreads(std::uint32_t count) {

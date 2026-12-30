@@ -17,33 +17,41 @@ namespace Utils::BoneUtils {
             return boneName == "NPC L Foot [Lft ]" || boneName == "NPC R Foot [Rft ]";
         }
 
+        // Exact inverse of RE::NiMatrix3::SetEulerAnglesXYZ (Rx * Ry * Rz).
+        // Avoids CommonLibSSE-NG's NiMatrix3::ToEulerAnglesXYZ, whose NiFastATan2 negates angles with |y| <= |x|.
+        bool ExtractEulerAnglesXYZ(const RE::NiMatrix3& rotation, RE::NiPoint3& outEuler) {
+            const float rawSinY = -rotation.entry[0][2];
+            if (!std::isfinite(rawSinY)) {
+                return false;
+            }
+            const float sinY = std::clamp(rawSinY, -1.0f, 1.0f);
+            if (std::fabs(sinY) >= 1.0f - 1e-6f) {
+                return false;
+            }
+            outEuler.y = std::asin(sinY);
+            outEuler.x = std::atan2(rotation.entry[1][2], rotation.entry[2][2]);
+            outEuler.z = std::atan2(rotation.entry[0][1], rotation.entry[0][0]);
+            return true;
+        }
+
         bool GetFootPitch(const RE::NiMatrix3& rotation, float& outPitch) {
             RE::NiPoint3 euler;
-            if (!rotation.ToEulerAnglesXYZ(euler)) {
+            if (!ExtractEulerAnglesXYZ(rotation, euler)) {
                 return false;
             }
             outPitch = euler.x;
             return true;
         }
 
-        bool ApplyFootPitch(RE::NiMatrix3& rotation, float pitch) {
-            RE::NiPoint3 euler;
-            if (!rotation.ToEulerAnglesXYZ(euler)) {
-                return false;
-            }
-            euler.x = pitch;
-            rotation.SetEulerAnglesXYZ(euler);
-            return true;
-        }
-
         void ApplyBoneTransform(RE::NiAVObject* bone, const BoneTransform& transform, RE::FormID a_owner) {
             if (transform.pitchOnly) {
-                float currentPitch = 0.0f;
-                if (GetFootPitch(bone->local.rotate, currentPitch)) {
+                RE::NiPoint3 euler;
+                if (ExtractEulerAnglesXYZ(bone->local.rotate, euler)) {
                     const float minPitch = ComputeMinimumFootPitch(
                         Utils::ActorUtils::ActorCheckUtils::GetSingleton()->GetHeelHeight(a_owner));
-                    if (currentPitch < minPitch) {
-                        ApplyFootPitch(bone->local.rotate, minPitch);
+                    if (euler.x < minPitch) {
+                        euler.x = minPitch;
+                        bone->local.rotate.SetEulerAnglesXYZ(euler);
                     }
                     return;
                 }

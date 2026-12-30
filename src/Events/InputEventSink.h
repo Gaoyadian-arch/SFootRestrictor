@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <unordered_set>
@@ -17,6 +18,9 @@ namespace Events {
         static InputEventSink& GetSingleton() noexcept;
         void Register();
         void SetToggleKeys(std::uint32_t key1, std::uint32_t key2) noexcept;
+        void SetHotkeyEnabled(bool enabled) noexcept;
+        bool IsHotkeyEnabled() const noexcept;
+        void ResetChordState() noexcept;
 
         virtual RE::BSEventNotifyControl ProcessEvent(RE::InputEvent* const* evns,
                                                       RE::BSTEventSource<RE::InputEvent*>* src) override;
@@ -24,6 +28,7 @@ namespace Events {
     private:
         InputEventSink() = default;
         InputChordDetector _chord;
+        std::atomic_bool _hotkeyEnabled{true};
         
         std::uint32_t _key1{0};
         std::uint32_t _key2{0};

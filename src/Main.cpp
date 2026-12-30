@@ -5,6 +5,8 @@
 #include "Events/EquipEventSink.h"
 #include "Events/InputEventSink.h"
 #include "Events/CellWatcher.h"
+#include "Settings.h"
+#include "UI/Menu.h"
 #include "Utils/BoneUtils.h"
 #include "Utils/SkeeUtils.h"
 
@@ -100,10 +102,15 @@ namespace {
                     case MessagingInterface::kPostLoad:
                     // Called after all kPostLoad message handlers have run.
                     case MessagingInterface::kPostPostLoad:
+                        break;
                     // Called when all game data has been found.
                     case MessagingInterface::kInputLoaded: {
+                        auto* settings = Settings::Manager::GetSingleton();
+                        settings->Load();
+
                         auto& input = Events::InputEventSink::GetSingleton();
                         input.SetToggleKeys(42, 64);
+                        input.SetHotkeyEnabled(settings->GetEnableHotkey());
                         input.Register();
                         break;
                     }
@@ -134,6 +141,8 @@ namespace {
 
                         auto cellwatcher = Events::CellWatcher::GetSingleton();
                         cellwatcher->Register();
+
+                        UI::Menu::Register();
                         break;
                     }
 

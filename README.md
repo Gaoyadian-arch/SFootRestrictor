@@ -18,6 +18,7 @@ This mod does NOT freeze the foot bones; it only restricts their pitch and can d
 - SKSE64.
 - Address Library for SKSE Plugins.
 - SexLab Framework / SexLab P+ (developed and tested with SexLab P+ V2.17.1 NG; listens directly in C++ to SexLab's `AnimationStart` / `AnimationEnd` ModEvents from `sslThreadController` / `sslThreadModel`).
+- SKSE Menu Framework (optional; adds an in-game `SFootRestrictor` → `Settings` menu with the `Enable Hotkey` toggle, persisted to `Data/SKSE/Plugins/SFootRestrictor.json`).
 - RaceMenu / SKEE and a heel-height provider such as Heels Fix (optional; supplies the `"NPC"`/`"internal"` height offset. Without them the height is treated as 0).
 
 ## Compatibility
@@ -46,7 +47,7 @@ The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist.
 - On `"AnimationEnd"`, the thread's actors are unregistered and foot bones are released when the last associated thread ends.
 - Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `asin(heelHeight / 20.0) + 10°` (foot length is fixed at `20.0`).
 - If an actor equips or unequips foot-slot gear during a scene, the `TESEquipEvent` listener updates its state.
-- The toggle is a global runtime switch, not an MCM setting.
+- If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** to toggle **Enable Hotkey** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`). Disabling it prevents **Left Shift + F6** from toggling the plugin.
 
 ## Building from Source
 
@@ -112,4 +113,5 @@ When `kDataLoaded` is received and `SexLab.esm` is active, the plugin initialize
 - Original **OFootBlock** author: Shyuecc.
 - SexLab Framework / SexLab P+ and its thread event/API interface.
 - CommonLibSSE-NG (`extern/CommonLibVR`).
+- SKSE Menu Framework (`src/UI/SKSEMenuFramework.h`, MIT license; see `THIRD_PARTY_NOTICES.txt`).
 - The SKSE plugin source code and compiled DLL (SFootRestrictor) are licensed under GPL-3.0-or-later. See LICENSE.

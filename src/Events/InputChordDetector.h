@@ -26,6 +26,7 @@ namespace Events {
         void SetKeys(std::uint32_t k1, std::uint32_t k2);
         bool OnButtonEvent(RE::ButtonEvent* btn);
         void ResetOnKeyUp(std::uint32_t id);
+        void Reset();
 
     private:
         void UpdateKeyState(std::uint32_t id, RE::ButtonEvent* btn, std::chrono::steady_clock::time_point now);

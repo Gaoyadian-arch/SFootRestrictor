@@ -49,6 +49,9 @@ set(sources
 
 	src/Main.cpp
     src/Hook.cpp
+    src/Settings.cpp
+
+    src/UI/Menu.cpp
 
     src/Utils/BoneUtils.cpp
     src/Utils/ActorUtils.cpp
