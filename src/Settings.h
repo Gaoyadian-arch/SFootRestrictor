@@ -12,10 +12,10 @@ namespace Settings {
         kCustomMinPitch = 2,
     };
 
-    inline constexpr float kDefaultFixedPitchDegrees = 75.0f;
-    inline constexpr float kDefaultCustomMinPitchDegrees = 75.0f;
+    inline constexpr float kDefaultFixedPitchDegrees = 65.0f;
+    inline constexpr float kDefaultCustomMinPitchDegrees = 65.0f;
     inline constexpr float kMinFixedPitchDegrees = 0.0f;
-    inline constexpr float kMaxFixedPitchDegrees = 120.0f;
+    inline constexpr float kMaxFixedPitchDegrees = 90.0f;
 
     class Manager {
     public:

@@ -97,6 +97,9 @@ namespace UI::Menu {
 
         void __stdcall RenderSettings() {
             auto* settings = Settings::Manager::GetSingleton();
+
+            ImGuiMCP::SeparatorText("General");
+
             bool enableHotkey = settings->GetEnableHotkey();
             if (ImGuiMCP::Checkbox("Enable Hotkey", &enableHotkey)) {
                 settings->SetEnableHotkey(enableHotkey);
@@ -112,12 +115,12 @@ namespace UI::Menu {
 
             int mode = static_cast<int>(settings->GetRestrictMode());
             bool modeChanged = false;
-            if (ImGuiMCP::RadioButton("Minimum pitch from high heels height", &mode,
+            if (ImGuiMCP::RadioButton("Method 1: Auto minimum pitch from high heels height", &mode,
                                       static_cast<int>(Settings::RestrictMode::kHeelHeightMinPitch))) {
                 modeChanged = true;
             }
 
-            if (ImGuiMCP::RadioButton("Fixed pitch angle", &mode,
+            if (ImGuiMCP::RadioButton("Method 2: Fixed pitch angle from manual input", &mode,
                                       static_cast<int>(Settings::RestrictMode::kFixedPitch))) {
                 modeChanged = true;
             }
@@ -149,7 +152,7 @@ namespace UI::Menu {
             ImGuiMCP::EndDisabled();
             ImGuiMCP::Unindent();
 
-            if (ImGuiMCP::RadioButton("Custom minimum pitch angle", &mode,
+            if (ImGuiMCP::RadioButton("Method 3: Custom minimum pitch angle from manual input", &mode,
                                       static_cast<int>(Settings::RestrictMode::kCustomMinPitch))) {
                 modeChanged = true;
             }

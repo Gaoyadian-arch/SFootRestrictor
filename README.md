@@ -18,7 +18,7 @@ This mod does NOT freeze the foot bones; it only restricts their pitch and can d
 - SKSE64.
 - Address Library for SKSE Plugins.
 - SexLab Framework / SexLab P+ (developed and tested with SexLab P+ V2.17.1 NG; listens directly in C++ to SexLab's `AnimationStart` / `AnimationEnd` ModEvents from `sslThreadController` / `sslThreadModel`).
-- SKSE Menu Framework (optional; adds an in-game `SFootRestrictor` → `Settings` menu with the `Enable Hotkey` toggle, persisted to `Data/SKSE/Plugins/SFootRestrictor.json`).
+- SKSE Menu Framework (optional; soft dependency that adds an in-game `SFootRestrictor` → `Settings` menu to toggle `Enable Hotkey` and choose among the 3 foot restrictor mechanisms, persisted to `Data/SKSE/Plugins/SFootRestrictor.json`).
 - RaceMenu / SKEE and a heel-height provider such as Heels Fix (optional; supplies the `"NPC"`/`"internal"` height offset. Without them the height is treated as 0).
 
 ## Compatibility
@@ -47,12 +47,12 @@ The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist.
 - On `"AnimationEnd"`, the thread's actors are unregistered and foot bones are released when the last associated thread ends.
 - Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `min(asin(heelHeight / 15.0) + 30°, 90°)` (foot length is fixed at `15.0`).
 - If an actor equips or unequips foot-slot gear during a scene, the `TESEquipEvent` listener updates its state.
-- If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`) to:
-  - Toggle **Enable Hotkey** (disabling it prevents **Left Shift + F6** from toggling the plugin).
-  - Choose the **Foot Restrictor Mechanism**:
-    - **Minimum pitch from high heels height** (default) — clamps foot local pitch to at least `min(asin(heelHeight / 15.0) + 30°, 90°)`.
-    - **Fixed pitch angle** — fixes foot local pitch strictly to a user-specified angle in degrees (default `75.0°`, allowed range `0.0°–120.0°`).
-    - **Custom minimum pitch angle** — clamps foot local pitch to at least a user-specified angle in degrees (default `75.0°`, allowed range `0.0°–120.0°`); pitch above that minimum follows the animation.
+- If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`) to configure:
+  - **General → Enable Hotkey**: enabled by default; unchecking prevents **Left Shift + F6** from toggling the plugin.
+  - **Foot Restrictor Mechanism**:
+    - **Method 1: Auto minimum pitch from high heels height** (default) — clamps foot local pitch to at least `min(asin(heelHeight / 15.0) + 30°, 90°)`.
+    - **Method 2: Fixed pitch angle from manual input** — fixes foot local pitch strictly to a user-specified angle in degrees (default `65.0°`, allowed range `0.0°–90.0°`).
+    - **Method 3: Custom minimum pitch angle from manual input** — clamps foot local pitch to at least a user-specified angle in degrees (default `65.0°`, allowed range `0.0°–90.0°`); pitch above that minimum follows the animation.
 
 ## Building from Source
 
@@ -102,21 +102,26 @@ SceneEventListener (C++)
 ActorCheckUtils + BoneTransformManager / BoneCache
         |
         v
-Hook: clamp foot-bone local pitch to a height-derived minimum (toe rotations restored in full)
+Hook: apply active pitch restriction (Method 1 auto min / Method 2 fixed / Method 3 custom min; toe rotations restored in full)
 ```
 
-When `kDataLoaded` is received and `SexLab.esm` is active, the plugin initializes SKEE, installs its vtable hooks, and registers the scene event, equipment event, input event, and cell/menu listeners. Captured foot-bone transforms are stored per actor FormID; the corresponding data is removed when a scene ends or the cache is cleared.
+On `kInputLoaded`, the plugin loads persisted settings from `Data/SKSE/Plugins/SFootRestrictor.json` and registers the input sink. When `kDataLoaded` is received and `SexLab.esm` is active, it initializes SKEE, installs its vtable hooks, registers the scene event, equipment event, and cell/menu listeners, and registers the optional SKSE Menu Framework settings page if `SKSEMenuFramework.dll` is loaded. Captured foot-bone transforms are stored per actor FormID; the corresponding data is removed when a scene ends or the cache is cleared.
 
 ## Known Limitations
 
 - "High heels" is detected by checking for armor in the Feet biped slot. The heel height is read from RaceMenu/SKEE's `NiTransform` override (`"NPC"` / `"internal"`); without RaceMenu/SKEE or height data, the height is treated as 0.
-- The global toggle is not an MCM setting, and the default key chord is hardcoded in `src/Main.cpp`.
+- There is no SkyUI MCM; in-game settings require the optional SKSE Menu Framework, and the default toggle key chord (`Left Shift + F6`) is hardcoded in `src/Main.cpp`.
 - The vtable offsets (`0x7D`, `0xAD`, `0x2C`) depend on the current CommonLibSSE-NG and runtime definitions; re-check them before upgrading CommonLib or changing the game runtime.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) or the [Nexus Mods changelog](https://www.nexusmods.com/skyrimspecialedition/mods/204655?tab=logs).
 
 ## License and Credits
 
 - Original **OFootBlock** author: Shyuecc.
 - SexLab Framework / SexLab P+ and its thread event/API interface.
 - CommonLibSSE-NG (`extern/CommonLibVR`).
+- OStimAnchorAlign (BluishCat) — reference for pure-C++ SexLab event hooking.
 - SKSE Menu Framework (`src/UI/SKSEMenuFramework.h`, MIT license; see `THIRD_PARTY_NOTICES.txt`).
 - The SKSE plugin source code and compiled DLL (SFootRestrictor) are licensed under GPL-3.0-or-later. See LICENSE.
