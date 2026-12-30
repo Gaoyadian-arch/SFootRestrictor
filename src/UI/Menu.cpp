@@ -16,9 +16,25 @@ namespace UI::Menu {
         std::atomic_bool g_registered{false};
         std::atomic_bool g_menuOpen{false};
 
-        float g_editPitch = Settings::kDefaultFixedPitchDegrees;
-        bool g_editPitchInit = false;
-        bool g_editPitchPending = false;
+        float g_editFixedPitch = Settings::kDefaultFixedPitchDegrees;
+        bool g_editFixedPitchInit = false;
+        bool g_editFixedPitchPending = false;
+
+        float g_editCustomMinPitch = Settings::kDefaultCustomMinPitchDegrees;
+        bool g_editCustomMinPitchInit = false;
+        bool g_editCustomMinPitchPending = false;
+
+        const char* ModeDisplayName(Settings::RestrictMode a_mode) noexcept {
+            switch (a_mode) {
+                case Settings::RestrictMode::kFixedPitch:
+                    return "FixedPitch";
+                case Settings::RestrictMode::kCustomMinPitch:
+                    return "CustomMinPitch";
+                case Settings::RestrictMode::kHeelHeightMinPitch:
+                default:
+                    return "HeelHeightMinPitch";
+            }
+        }
 
         void PrintConsole(const char* a_message) {
             if (auto* tasks = SKSE::GetTaskInterface()) {
@@ -34,12 +50,12 @@ namespace UI::Menu {
 
         void CommitFixedPitchEdit() {
             auto* settings = Settings::Manager::GetSingleton();
-            const float clamped = std::isfinite(g_editPitch)
-                                      ? std::clamp(g_editPitch, Settings::kMinFixedPitchDegrees,
+            const float clamped = std::isfinite(g_editFixedPitch)
+                                      ? std::clamp(g_editFixedPitch, Settings::kMinFixedPitchDegrees,
                                                    Settings::kMaxFixedPitchDegrees)
                                       : Settings::kDefaultFixedPitchDegrees;
-            g_editPitch = clamped;
-            g_editPitchPending = false;
+            g_editFixedPitch = clamped;
+            g_editFixedPitchPending = false;
 
             if (clamped != settings->GetFixedPitchDegrees()) {
                 settings->SetFixedPitchDegrees(clamped);
@@ -48,13 +64,32 @@ namespace UI::Menu {
             }
         }
 
+        void CommitCustomMinPitchEdit() {
+            auto* settings = Settings::Manager::GetSingleton();
+            const float clamped = std::isfinite(g_editCustomMinPitch)
+                                      ? std::clamp(g_editCustomMinPitch, Settings::kMinFixedPitchDegrees,
+                                                   Settings::kMaxFixedPitchDegrees)
+                                      : Settings::kDefaultCustomMinPitchDegrees;
+            g_editCustomMinPitch = clamped;
+            g_editCustomMinPitchPending = false;
+
+            if (clamped != settings->GetCustomMinPitchDegrees()) {
+                settings->SetCustomMinPitchDegrees(clamped);
+                settings->Save();
+                logger::info("[SFootRestrictor] Custom minimum pitch angle set to {:.1f} deg", clamped);
+            }
+        }
+
         void __stdcall OnMenuEvent(SKSEMenuFramework::Model::EventType a_type) {
             if (a_type == SKSEMenuFramework::Model::kOpenMenu) {
                 g_menuOpen.store(true, std::memory_order_release);
                 Events::InputEventSink::GetSingleton().ResetChordState();
             } else if (a_type == SKSEMenuFramework::Model::kCloseMenu) {
-                if (g_editPitchPending) {
+                if (g_editFixedPitchPending) {
                     CommitFixedPitchEdit();
+                }
+                if (g_editCustomMinPitchPending) {
+                    CommitCustomMinPitchEdit();
                 }
                 g_menuOpen.store(false, std::memory_order_release);
             }
@@ -81,37 +116,31 @@ namespace UI::Menu {
                                       static_cast<int>(Settings::RestrictMode::kHeelHeightMinPitch))) {
                 modeChanged = true;
             }
+
             if (ImGuiMCP::RadioButton("Fixed pitch angle", &mode,
                                       static_cast<int>(Settings::RestrictMode::kFixedPitch))) {
                 modeChanged = true;
             }
 
-            if (modeChanged) {
-                const auto newMode = static_cast<Settings::RestrictMode>(mode);
-                settings->SetRestrictMode(newMode);
-                settings->Save();
-                logger::info("[SFootRestrictor] Restrict mode changed to {}",
-                             newMode == Settings::RestrictMode::kFixedPitch ? "FixedPitch" : "HeelHeightMinPitch");
-            }
-
             const bool isFixedMode = (mode == static_cast<int>(Settings::RestrictMode::kFixedPitch));
-            if (!g_editPitchInit || !g_editPitchPending) {
-                g_editPitch = settings->GetFixedPitchDegrees();
-                g_editPitchInit = true;
+            if (!g_editFixedPitchInit || !g_editFixedPitchPending) {
+                g_editFixedPitch = settings->GetFixedPitchDegrees();
+                g_editFixedPitchInit = true;
             }
 
             ImGuiMCP::Indent();
             ImGuiMCP::BeginDisabled(!isFixedMode);
             ImGuiMCP::SetNextItemWidth(160.0f);
 
-            const bool pitchChanged = ImGuiMCP::InputFloat("Fixed Pitch (deg)", &g_editPitch, 1.0f, 5.0f, "%.1f");
-            const bool pitchActive = ImGuiMCP::IsItemActive();
-            const bool pitchDeactivated = ImGuiMCP::IsItemDeactivatedAfterEdit();
+            const bool fixedPitchChanged =
+                ImGuiMCP::InputFloat("Fixed Pitch (deg)", &g_editFixedPitch, 1.0f, 5.0f, "%.1f");
+            const bool fixedPitchActive = ImGuiMCP::IsItemActive();
+            const bool fixedPitchDeactivated = ImGuiMCP::IsItemDeactivatedAfterEdit();
 
-            if (pitchChanged && pitchActive) {
-                g_editPitchPending = true;
+            if (fixedPitchChanged && fixedPitchActive) {
+                g_editFixedPitchPending = true;
             }
-            if (pitchDeactivated || (pitchChanged && !pitchActive)) {
+            if (fixedPitchDeactivated || (fixedPitchChanged && !fixedPitchActive)) {
                 CommitFixedPitchEdit();
             }
 
@@ -119,6 +148,45 @@ namespace UI::Menu {
                                    Settings::kMaxFixedPitchDegrees, Settings::kDefaultFixedPitchDegrees);
             ImGuiMCP::EndDisabled();
             ImGuiMCP::Unindent();
+
+            if (ImGuiMCP::RadioButton("Custom minimum pitch angle", &mode,
+                                      static_cast<int>(Settings::RestrictMode::kCustomMinPitch))) {
+                modeChanged = true;
+            }
+
+            const bool isCustomMinMode = (mode == static_cast<int>(Settings::RestrictMode::kCustomMinPitch));
+            if (!g_editCustomMinPitchInit || !g_editCustomMinPitchPending) {
+                g_editCustomMinPitch = settings->GetCustomMinPitchDegrees();
+                g_editCustomMinPitchInit = true;
+            }
+
+            ImGuiMCP::Indent();
+            ImGuiMCP::BeginDisabled(!isCustomMinMode);
+            ImGuiMCP::SetNextItemWidth(160.0f);
+
+            const bool customMinPitchChanged =
+                ImGuiMCP::InputFloat("Minimum Pitch (deg)", &g_editCustomMinPitch, 1.0f, 5.0f, "%.1f");
+            const bool customMinPitchActive = ImGuiMCP::IsItemActive();
+            const bool customMinPitchDeactivated = ImGuiMCP::IsItemDeactivatedAfterEdit();
+
+            if (customMinPitchChanged && customMinPitchActive) {
+                g_editCustomMinPitchPending = true;
+            }
+            if (customMinPitchDeactivated || (customMinPitchChanged && !customMinPitchActive)) {
+                CommitCustomMinPitchEdit();
+            }
+
+            ImGuiMCP::TextDisabled("Range: %.0f - %.0f deg (default: %.0f deg)", Settings::kMinFixedPitchDegrees,
+                                   Settings::kMaxFixedPitchDegrees, Settings::kDefaultCustomMinPitchDegrees);
+            ImGuiMCP::EndDisabled();
+            ImGuiMCP::Unindent();
+
+            if (modeChanged) {
+                const auto newMode = static_cast<Settings::RestrictMode>(mode);
+                settings->SetRestrictMode(newMode);
+                settings->Save();
+                logger::info("[SFootRestrictor] Restrict mode changed to {}", ModeDisplayName(newMode));
+            }
         }
     }  // namespace
 

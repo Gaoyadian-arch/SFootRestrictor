@@ -45,11 +45,14 @@ The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist.
 - SexLab scenes are tracked purely in C++ by listening to `SKSE::ModCallbackEvent` for SexLab's `"AnimationStart"` and `"AnimationEnd"` events and validating that `sender` is a SexLab thread quest (`sslThreadController` / `sslThreadModel`).
 - On `"AnimationStart"`, scene actors are read synchronously from `::Positions_var` on SexLab 1.6x, or queried via `GetPositions()` through the Papyrus VM on SexLab P+ (marshaled back to the main thread with a per-thread sequence guard against stale callbacks).
 - On `"AnimationEnd"`, the thread's actors are unregistered and foot bones are released when the last associated thread ends.
-- Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `asin(heelHeight / 20.0) + 10°` (foot length is fixed at `20.0`).
+- Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `min(asin(heelHeight / 15.0) + 30°, 90°)` (foot length is fixed at `15.0`).
 - If an actor equips or unequips foot-slot gear during a scene, the `TESEquipEvent` listener updates its state.
 - If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`) to:
   - Toggle **Enable Hotkey** (disabling it prevents **Left Shift + F6** from toggling the plugin).
-  - Choose the **Foot Restrictor Mechanism**: **Minimum pitch from high heels height** (default) or **Fixed pitch angle** (fixes foot local pitch to a user-specified angle in degrees; default `75.0°`, allowed range `0.0°–120.0°`).
+  - Choose the **Foot Restrictor Mechanism**:
+    - **Minimum pitch from high heels height** (default) — clamps foot local pitch to at least `min(asin(heelHeight / 15.0) + 30°, 90°)`.
+    - **Fixed pitch angle** — fixes foot local pitch strictly to a user-specified angle in degrees (default `75.0°`, allowed range `0.0°–120.0°`).
+    - **Custom minimum pitch angle** — clamps foot local pitch to at least a user-specified angle in degrees (default `75.0°`, allowed range `0.0°–120.0°`); pitch above that minimum follows the animation.
 
 ## Building from Source
 

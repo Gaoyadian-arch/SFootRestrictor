@@ -29,7 +29,8 @@ namespace Events {
             }
 
             const auto* settings = Settings::Manager::GetSingleton();
-            if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+            const auto mode = settings->GetRestrictMode();
+            if (mode == Settings::RestrictMode::kFixedPitch) {
                 const float fixedPitchDegrees = settings->GetFixedPitchDegrees();
                 logger::info("[SFootRestrictor] Equipped heels for {} (formID {}): heelHeight={:.2f}, fixedPitch={:.2f} deg",
                              actor->GetName(), actor->GetFormID(), heelHeight, fixedPitchDegrees);
@@ -37,6 +38,18 @@ namespace Events {
                 if (auto* console = RE::ConsoleLog::GetSingleton()) {
                     console->Print("SFootRestrictor: %s equipped heels, heelHeight=%.2f, fixedPitch=%.2f deg",
                                    actor->GetName(), heelHeight, fixedPitchDegrees);
+                }
+                return;
+            }
+            if (mode == Settings::RestrictMode::kCustomMinPitch) {
+                const float customMinPitchDegrees = settings->GetCustomMinPitchDegrees();
+                logger::info(
+                    "[SFootRestrictor] Equipped heels for {} (formID {}): heelHeight={:.2f}, customMinPitch={:.2f} deg",
+                    actor->GetName(), actor->GetFormID(), heelHeight, customMinPitchDegrees);
+
+                if (auto* console = RE::ConsoleLog::GetSingleton()) {
+                    console->Print("SFootRestrictor: %s equipped heels, heelHeight=%.2f, customMinPitch=%.2f deg",
+                                   actor->GetName(), heelHeight, customMinPitchDegrees);
                 }
                 return;
             }

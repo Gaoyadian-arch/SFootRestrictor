@@ -49,12 +49,16 @@ namespace Utils::BoneUtils {
                 RE::NiPoint3 euler;
                 if (ExtractEulerAnglesXYZ(bone->local.rotate, euler)) {
                     const auto* settings = Settings::Manager::GetSingleton();
-                    if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+                    const auto mode = settings->GetRestrictMode();
+                    if (mode == Settings::RestrictMode::kFixedPitch) {
                         euler.x = settings->GetFixedPitchDegrees() * (std::numbers::pi_v<float> / 180.0f);
                         bone->local.rotate.SetEulerAnglesXYZ(euler);
                     } else {
-                        const float minPitch = ComputeMinimumFootPitch(
-                            Utils::ActorUtils::ActorCheckUtils::GetSingleton()->GetHeelHeight(a_owner));
+                        const float minPitch =
+                            (mode == Settings::RestrictMode::kCustomMinPitch)
+                                ? settings->GetCustomMinPitchDegrees() * (std::numbers::pi_v<float> / 180.0f)
+                                : ComputeMinimumFootPitch(
+                                      Utils::ActorUtils::ActorCheckUtils::GetSingleton()->GetHeelHeight(a_owner));
                         if (euler.x < minPitch) {
                             euler.x = minPitch;
                             bone->local.rotate.SetEulerAnglesXYZ(euler);
@@ -68,12 +72,14 @@ namespace Utils::BoneUtils {
     }  // namespace
 
     float ComputeMinimumFootPitch(float heelHeight) {
-        constexpr float kFootLength = 20.0f;
-        constexpr float kPitchOffsetDegrees = 10.0f;
+        constexpr float kFootLength = 15.0f;
+        constexpr float kPitchOffsetDegrees = 30.0f;
+        constexpr float kMaxMinimumPitchRadians = 90.0f * (std::numbers::pi_v<float> / 180.0f);
 
         const float safeHeight = std::isfinite(heelHeight) ? heelHeight : 0.0f;
         const float ratio = std::clamp(safeHeight / kFootLength, 0.0f, 1.0f);
-        return std::asin(ratio) + kPitchOffsetDegrees * (std::numbers::pi_v<float> / 180.0f);
+        const float pitch = std::asin(ratio) + kPitchOffsetDegrees * (std::numbers::pi_v<float> / 180.0f);
+        return std::min(pitch, kMaxMinimumPitchRadians);
     }
 
     bool BoneTransformManager::CaptureFootBones(RE::Actor* actor) {

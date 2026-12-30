@@ -297,10 +297,15 @@ namespace Events {
             if (actor->IsPlayerRef()) {
                 if (auto* console = RE::ConsoleLog::GetSingleton()) {
                     const auto* settings = Settings::Manager::GetSingleton();
-                    if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+                    const auto mode = settings->GetRestrictMode();
+                    if (mode == Settings::RestrictMode::kFixedPitch) {
                         console->Print(
                             "SFootRestrictor: player added to actor track (thread %d), fixedPitch=%.2f deg",
                             threadID, settings->GetFixedPitchDegrees());
+                    } else if (mode == Settings::RestrictMode::kCustomMinPitch) {
+                        console->Print(
+                            "SFootRestrictor: player added to actor track (thread %d), customMinPitch=%.2f deg",
+                            threadID, settings->GetCustomMinPitchDegrees());
                     } else {
                         const float minPitchDegrees =
                             Utils::BoneUtils::ComputeMinimumFootPitch(heelHeight) * 180.0f / std::numbers::pi_v<float>;
