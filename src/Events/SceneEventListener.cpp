@@ -1,5 +1,6 @@
 #include "SceneEventListener.h"
 #include "Hook.h"
+#include "Settings.h"
 #include "Utils/ActorUtils.h"
 #include "Utils/BoneUtils.h"
 #include "Utils/SkeeUtils.h"
@@ -294,11 +295,20 @@ namespace Events {
 
             actors.insert(formID);
             if (actor->IsPlayerRef()) {
-                const float minPitchDegrees =
-                    Utils::BoneUtils::ComputeMinimumFootPitch(heelHeight) * 180.0f / std::numbers::pi_v<float>;
-                RE::ConsoleLog::GetSingleton()->Print(
-                    "SFootRestrictor: player added to actor track (thread %d), heelHeight=%.2f, minPitch=%.2f deg",
-                    threadID, heelHeight, minPitchDegrees);
+                if (auto* console = RE::ConsoleLog::GetSingleton()) {
+                    const auto* settings = Settings::Manager::GetSingleton();
+                    if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+                        console->Print(
+                            "SFootRestrictor: player added to actor track (thread %d), fixedPitch=%.2f deg",
+                            threadID, settings->GetFixedPitchDegrees());
+                    } else {
+                        const float minPitchDegrees =
+                            Utils::BoneUtils::ComputeMinimumFootPitch(heelHeight) * 180.0f / std::numbers::pi_v<float>;
+                        console->Print(
+                            "SFootRestrictor: player added to actor track (thread %d), heelHeight=%.2f, minPitch=%.2f deg",
+                            threadID, heelHeight, minPitchDegrees);
+                    }
+                }
             }
             if (!wasActive) {
                 boneManager->CaptureFootBones(actor);

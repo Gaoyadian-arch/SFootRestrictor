@@ -1,6 +1,9 @@
 #include "Settings.h"
 
+#include <algorithm>
+#include <cmath>
 #include <fstream>
+#include <string>
 #include <system_error>
 
 #include "nlohmann/json.hpp"
@@ -9,6 +12,21 @@ namespace Settings {
     namespace {
         constexpr const char* kConfigRelativePath = "Data/SKSE/Plugins/SFootRestrictor.json";
         constexpr const char* kKeyEnableHotkey = "enableHotkey";
+        constexpr const char* kKeyRestrictMode = "restrictMode";
+        constexpr const char* kKeyFixedPitchDegrees = "fixedPitchDegrees";
+        constexpr const char* kModeHeelHeight = "heelHeightMinPitch";
+        constexpr const char* kModeFixedPitch = "fixedPitch";
+
+        const char* ModeToString(RestrictMode a_mode) noexcept {
+            return a_mode == RestrictMode::kFixedPitch ? kModeFixedPitch : kModeHeelHeight;
+        }
+
+        float SanitizeFixedPitch(float a_degrees) noexcept {
+            if (!std::isfinite(a_degrees)) {
+                return kDefaultFixedPitchDegrees;
+            }
+            return std::clamp(a_degrees, kMinFixedPitchDegrees, kMaxFixedPitchDegrees);
+        }
     }  // namespace
 
     Manager* Manager::GetSingleton() {
@@ -26,8 +44,10 @@ namespace Settings {
         const auto path = GetConfigPath();
         std::error_code ec;
         if (!std::filesystem::exists(path, ec)) {
-            logger::info("[SFootRestrictor] Settings file {} not found; using defaults (enableHotkey={})",
-                         path.string(), GetEnableHotkey());
+            logger::info(
+                "[SFootRestrictor] Settings file {} not found; using defaults (enableHotkey={}, mode={}, "
+                "fixedPitch={:.1f} deg)",
+                path.string(), GetEnableHotkey(), ModeToString(GetRestrictMode()), GetFixedPitchDegrees());
             return;
         }
 
@@ -48,7 +68,30 @@ namespace Settings {
             _enableHotkey.store(it->get<bool>(), std::memory_order_release);
         }
 
-        logger::info("[SFootRestrictor] Loaded settings from {} (enableHotkey={})", path.string(), GetEnableHotkey());
+        if (const auto it = parsed.find(kKeyRestrictMode); it != parsed.end()) {
+            if (it->is_string()) {
+                const auto modeStr = it->get<std::string>();
+                if (modeStr == kModeFixedPitch) {
+                    SetRestrictMode(RestrictMode::kFixedPitch);
+                } else if (modeStr == kModeHeelHeight) {
+                    SetRestrictMode(RestrictMode::kHeelHeightMinPitch);
+                }
+            } else if (it->is_number_integer()) {
+                const int rawMode = it->get<int>();
+                if (rawMode == static_cast<int>(RestrictMode::kFixedPitch)) {
+                    SetRestrictMode(RestrictMode::kFixedPitch);
+                } else if (rawMode == static_cast<int>(RestrictMode::kHeelHeightMinPitch)) {
+                    SetRestrictMode(RestrictMode::kHeelHeightMinPitch);
+                }
+            }
+        }
+
+        if (const auto it = parsed.find(kKeyFixedPitchDegrees); it != parsed.end() && it->is_number()) {
+            SetFixedPitchDegrees(it->get<float>());
+        }
+
+        logger::info("[SFootRestrictor] Loaded settings from {} (enableHotkey={}, mode={}, fixedPitch={:.1f} deg)",
+                     path.string(), GetEnableHotkey(), ModeToString(GetRestrictMode()), GetFixedPitchDegrees());
     }
 
     bool Manager::Save() const {
@@ -66,7 +109,9 @@ namespace Settings {
         }
 
         nlohmann::json data;
-        data[kKeyEnableHotkey] = _enableHotkey.load(std::memory_order_acquire);
+        data[kKeyEnableHotkey] = GetEnableHotkey();
+        data[kKeyRestrictMode] = ModeToString(GetRestrictMode());
+        data[kKeyFixedPitchDegrees] = GetFixedPitchDegrees();
 
         std::ofstream out(path, std::ios::binary | std::ios::trunc);
         if (!out.is_open()) {
@@ -80,7 +125,8 @@ namespace Settings {
             return false;
         }
 
-        logger::info("[SFootRestrictor] Saved settings to {} (enableHotkey={})", path.string(), GetEnableHotkey());
+        logger::info("[SFootRestrictor] Saved settings to {} (enableHotkey={}, mode={}, fixedPitch={:.1f} deg)",
+                     path.string(), GetEnableHotkey(), ModeToString(GetRestrictMode()), GetFixedPitchDegrees());
         return true;
     }
 
@@ -90,5 +136,23 @@ namespace Settings {
 
     void Manager::SetEnableHotkey(bool a_enabled) noexcept {
         _enableHotkey.store(a_enabled, std::memory_order_release);
+    }
+
+    RestrictMode Manager::GetRestrictMode() const noexcept {
+        const auto raw = _restrictMode.load(std::memory_order_acquire);
+        return raw == static_cast<std::uint8_t>(RestrictMode::kFixedPitch) ? RestrictMode::kFixedPitch
+                                                                           : RestrictMode::kHeelHeightMinPitch;
+    }
+
+    void Manager::SetRestrictMode(RestrictMode a_mode) noexcept {
+        _restrictMode.store(static_cast<std::uint8_t>(a_mode), std::memory_order_release);
+    }
+
+    float Manager::GetFixedPitchDegrees() const noexcept {
+        return _fixedPitchDegrees.load(std::memory_order_acquire);
+    }
+
+    void Manager::SetFixedPitchDegrees(float a_degrees) noexcept {
+        _fixedPitchDegrees.store(SanitizeFixedPitch(a_degrees), std::memory_order_release);
     }
 }  // namespace Settings

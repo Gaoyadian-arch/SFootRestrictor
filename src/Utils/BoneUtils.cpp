@@ -5,6 +5,7 @@
 #include <numbers>
 
 #include "RE/N/NiTransform.h"
+#include "Settings.h"
 #include "Utils/ActorUtils.h"
 
 using namespace SKSE;
@@ -47,11 +48,17 @@ namespace Utils::BoneUtils {
             if (transform.pitchOnly) {
                 RE::NiPoint3 euler;
                 if (ExtractEulerAnglesXYZ(bone->local.rotate, euler)) {
-                    const float minPitch = ComputeMinimumFootPitch(
-                        Utils::ActorUtils::ActorCheckUtils::GetSingleton()->GetHeelHeight(a_owner));
-                    if (euler.x < minPitch) {
-                        euler.x = minPitch;
+                    const auto* settings = Settings::Manager::GetSingleton();
+                    if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+                        euler.x = settings->GetFixedPitchDegrees() * (std::numbers::pi_v<float> / 180.0f);
                         bone->local.rotate.SetEulerAnglesXYZ(euler);
+                    } else {
+                        const float minPitch = ComputeMinimumFootPitch(
+                            Utils::ActorUtils::ActorCheckUtils::GetSingleton()->GetHeelHeight(a_owner));
+                        if (euler.x < minPitch) {
+                            euler.x = minPitch;
+                            bone->local.rotate.SetEulerAnglesXYZ(euler);
+                        }
                     }
                     return;
                 }

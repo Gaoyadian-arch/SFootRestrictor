@@ -47,7 +47,9 @@ The old `OFootBlock` (for OStim) and `SFootRestrictor` (for SexLab) can coexist.
 - On `"AnimationEnd"`, the thread's actors are unregistered and foot bones are released when the last associated thread ends.
 - Only registered scene actors wearing foot-slot armor have their foot pitch clamped to a height-derived minimum (toe bones keep full-rotation freezing); pitch above the minimum follows the animation. The minimum is `asin(heelHeight / 20.0) + 10°` (foot length is fixed at `20.0`).
 - If an actor equips or unequips foot-slot gear during a scene, the `TESEquipEvent` listener updates its state.
-- If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** to toggle **Enable Hotkey** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`). Disabling it prevents **Left Shift + F6** from toggling the plugin.
+- If **SKSE Menu Framework** is installed, open its menu and navigate to **SFootRestrictor → Settings** (saved to `Data/SKSE/Plugins/SFootRestrictor.json`) to:
+  - Toggle **Enable Hotkey** (disabling it prevents **Left Shift + F6** from toggling the plugin).
+  - Choose the **Foot Restrictor Mechanism**: **Minimum pitch from high heels height** (default) or **Fixed pitch angle** (fixes foot local pitch to a user-specified angle in degrees; default `75.0°`, allowed range `0.0°–120.0°`).
 
 ## Building from Source
 

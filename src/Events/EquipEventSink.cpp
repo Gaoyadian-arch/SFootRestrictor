@@ -5,6 +5,7 @@
 #include "RE/T/TESDataHandler.h"
 #include "RE/T/TESObjectARMO.h"
 
+#include "Settings.h"
 #include "Utils/ActorUtils.h"
 #include "Utils/BoneUtils.h"
 #include "Utils/SkeeUtils.h"
@@ -23,6 +24,19 @@ namespace Events {
                 if (auto* console = RE::ConsoleLog::GetSingleton()) {
                     console->Print("SFootRestrictor: %s (formID %u): foot pitch restrain is removed", actor->GetName(),
                                    actor->GetFormID());
+                }
+                return;
+            }
+
+            const auto* settings = Settings::Manager::GetSingleton();
+            if (settings->GetRestrictMode() == Settings::RestrictMode::kFixedPitch) {
+                const float fixedPitchDegrees = settings->GetFixedPitchDegrees();
+                logger::info("[SFootRestrictor] Equipped heels for {} (formID {}): heelHeight={:.2f}, fixedPitch={:.2f} deg",
+                             actor->GetName(), actor->GetFormID(), heelHeight, fixedPitchDegrees);
+
+                if (auto* console = RE::ConsoleLog::GetSingleton()) {
+                    console->Print("SFootRestrictor: %s equipped heels, heelHeight=%.2f, fixedPitch=%.2f deg",
+                                   actor->GetName(), heelHeight, fixedPitchDegrees);
                 }
                 return;
             }
